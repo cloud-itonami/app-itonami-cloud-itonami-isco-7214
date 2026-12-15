@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7214
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.steelerectioncoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7214")
+  (:iri-base "https://itonami.cloud/ns/steel-erection-coordination#")
+
+  (class :steel-erection-coordination/JobSite
+    (:extends [:kotoba/Resource])
+    (:implements [:steel-erection-coordination/DomainGovernedArtifact])
+    (:primary-key :steel-erection-coordination/entityId)
+    (:required [:steel-erection-coordination/entityId :steel-erection-coordination/siteName :steel-erection-coordination/siteStatus :steel-erection-coordination/startTimestamp :steel-erection-coordination/endTimestamp :steel-erection-coordination/isActive])
+    (:invariant "No ActionType may mutate an ObjectType without a prior governor approval check.")
+    (:meaning "Enforces that all state-mutating actions pass through the steel-coord-governor before execution."))
+
+  (class :steel-erection-coordination/CrewSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:steel-erection-coordination/DomainGovernedArtifact])
+    (:primary-key :steel-erection-coordination/entityId)
+    (:required [:steel-erection-coordination/entityId :steel-erection-coordination/crewName :steel-erection-coordination/scheduledStart :steel-erection-coordination/scheduledEnd :steel-erection-coordination/crewSize :steel-erection-coordination/isConfirmed])
+    (:invariant "Once a WorkRecord is logged with governorApproved=true, it must never be modified or deleted.")
+    (:meaning "Immutable append-only record of all coordination actions for traceability."))
+
+  (class :steel-erection-coordination/CraneAssignment
+    (:extends [:kotoba/Resource])
+    (:implements [:steel-erection-coordination/DomainGovernedArtifact])
+    (:primary-key :steel-erection-coordination/entityId)
+    (:required [:steel-erection-coordination/entityId :steel-erection-coordination/craneId :steel-erection-coordination/loadCapacityTons :steel-erection-coordination/assignmentStart :steel-erection-coordination/assignmentEnd :steel-erection-coordination/isHazmatClearance])
+    (:invariant "A CrewSchedule with isConfirmed=true must not exist for a JobSite that has an unresolved SafetyConcern with severityLevel >= 4.")
+    (:meaning "Ensures that no crew schedule overlaps with an unresolved critical safety concern."))
+
+  (class :steel-erection-coordination/SafetyConcern
+    (:extends [:kotoba/Resource])
+    (:implements [:steel-erection-coordination/DomainGovernedArtifact])
+    (:primary-key :steel-erection-coordination/entityId)
+    (:required [:steel-erection-coordination/entityId :steel-erection-coordination/concernType :steel-erection-coordination/severityLevel :steel-erection-coordination/reportedTimestamp :steel-erection-coordination/isResolved :steel-erection-coordination/resolutionTimestamp])
+    (:invariant "A CraneAssignment with isHazmatClearance=false must not be active on a JobSite that has any unresolved SafetyConcern of type crane-hazard.")
+    (:meaning "Validates crane assignments against load capacity and hazmat clearance requirements."))
+
+  (class :steel-erection-coordination/MaterialOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:steel-erection-coordination/DomainGovernedArtifact])
+    (:primary-key :steel-erection-coordination/entityId)
+    (:required [:steel-erection-coordination/entityId :steel-erection-coordination/orderNumber :steel-erection-coordination/materialType :steel-erection-coordination/quantityMetricTons :steel-erection-coordination/expectedDelivery :steel-erection-coordination/isDelivered])
+    (:invariant "The actor's operation allowlist must contain no operation that directly finalizes structural-steel erection execution.")
+    (:meaning "Defines the closed set of operations the coordination robot may perform; excludes direct structural-steel erection execution."))
+
+  (class :steel-erection-coordination/WorkRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:steel-erection-coordination/DomainGovernedArtifact])
+    (:primary-key :steel-erection-coordination/entityId)
+    (:required [:steel-erection-coordination/entityId :steel-erection-coordination/recordType :steel-erection-coordination/actorId :steel-erection-coordination/loggedTimestamp :steel-erection-coordination/governorApproved :steel-erection-coordination/notes])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An auditable work-record entry logged by the coordination robot during job-site operations."))
+
+  (relation :steel-erection-coordination/siteHasCrewSchedule
+    (:from :steel-erection-coordination/JobSite)
+    (:to :steel-erection-coordination/CrewSchedule)
+    (:foreign-key :steel-erection-coordination/entityId))
+
+  (relation :steel-erection-coordination/siteHasCraneAssignment
+    (:from :steel-erection-coordination/JobSite)
+    (:to :steel-erection-coordination/CraneAssignment)
+    (:foreign-key :steel-erection-coordination/entityId))
+
+  (relation :steel-erection-coordination/siteHasSafetyConcern
+    (:from :steel-erection-coordination/JobSite)
+    (:to :steel-erection-coordination/SafetyConcern)
+    (:foreign-key :steel-erection-coordination/entityId))
+
+  (relation :steel-erection-coordination/siteHasMaterialOrder
+    (:from :steel-erection-coordination/JobSite)
+    (:to :steel-erection-coordination/MaterialOrder)
+    (:foreign-key :steel-erection-coordination/entityId))
+
+  (relation :steel-erection-coordination/workRecordForSite
+    (:from :steel-erection-coordination/WorkRecord)
+    (:to :steel-erection-coordination/JobSite)
+    (:foreign-key :steel-erection-coordination/entityId))
+
+  (action :steel-erection-coordination/register-job-site
+    (:target :steel-erection-coordination/JobSite)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new job site into the coordination ontology with initial status and timestamps."))
+
+  (action :steel-erection-coordination/schedule-crew
+    (:target :steel-erection-coordination/CrewSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates or updates a crew schedule assignment for a job site, subject to governor approval."))
+
+  (action :steel-erection-coordination/flag-safety-concern
+    (:target :steel-erection-coordination/SafetyConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Logs a new safety concern or hazard observation against a job site with severity classification."))
+
+  (action :steel-erection-coordination/coordinate-material-order
+    (:target :steel-erection-coordination/MaterialOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiates or updates a structural-steel-materials order for delivery to a job site."))
+
+  (action :steel-erection-coordination/log-work-record
+    (:target :steel-erection-coordination/WorkRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an auditable work-record entry to the ledger under governor gating."))
+
+  (action :steel-erection-coordination/resolve-safety-concern
+    (:target :steel-erection-coordination/SafetyConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks a previously flagged safety concern as resolved with a resolution timestamp."))
+
+)
